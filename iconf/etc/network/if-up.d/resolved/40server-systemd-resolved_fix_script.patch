@@ -1,20 +1,45 @@
 --- /etc/network/if-up.d/resolved
 +++ /etc/network/if-up.d/resolved
-@@ -43,7 +43,7 @@
-     fi
-     if  [ -n "$NEW_DNS" ]; then
+@@ -45,3 +45,3 @@
          cat <<EOF >"$mystatedir/ifupdown-${ADDRFAM}-$interface"
 -"$DNS"="$NEW_DNS"
 +$DNS="$NEW_DNS"
  EOF
-         if  [ -n "$NEW_DOMAINS" ]; then
+@@ -49,3 +49,3 @@
              cat <<EOF >>"$mystatedir/ifupdown-${ADDRFAM}-$interface"
-@@ -66,7 +66,7 @@
-     # ignore errors due to nonexistent file
-     md5sum "$mystatedir/isc-dhcp-v4-$interface" "$mystatedir/isc-dhcp-v6-$interface" "$mystatedir/ifupdown-inet-$interface" "$mystatedir/ifupdown-inet6-$interface" > "$newstate" 2> /dev/null || true
+-"$DOMAINS"="$NEW_DOMAINS"
++$DOMAINS="$NEW_DOMAINS"
+ EOF
+@@ -68,3 +68,3 @@
      if ! cmp --silent "$oldstate" "$newstate" 2>/dev/null; then
 -        DNS DNS6 DOMAINS DOMAINS6 DEFAULT_ROUTE
-+        #DNS DNS6 DOMAINS DOMAINS6 DEFAULT_ROUTE
++        unset DNS DNS6 DOMAINS DOMAINS6 DEFAULT_ROUTE
          # v4 first
-         if [ -e "$mystatedir/isc-dhcp-v4-$interface" ]; then
-             . "$mystatedir/isc-dhcp-v4-$interface"
+@@ -86,2 +86,6 @@
+         resolvectl_failed=
++        dbus_ready=
++        if systemctl --quiet is-active dbus.service; then
++            dbus_ready=yes
++        fi
+         if [ "$DNS" ] || [ "$DNS6" ] ; then
+@@ -103,3 +107,3 @@
+             # resolved.
+-            if systemctl --quiet is-active systemd-resolved; then
++            if systemctl --quiet is-active systemd-resolved && [ "$dbus_ready" ]; then
+                 resolvectl llmnr "$ifindex" yes || resolvectl_failed=$?
+@@ -118,3 +122,3 @@
+             rm -f "$statedir/$ifindex"
+-            if systemctl --quiet is-active systemd-resolved; then
++            if systemctl --quiet is-active systemd-resolved && [ "$dbus_ready" ]; then
+                 resolvectl revert "$ifindex" || resolvectl_failed=$?
+@@ -123,6 +127,6 @@
+
+-        # resolved was running, but without dbus, it means state files
+-        # will not be read & resolvectl commands failed, restart it
+-        if [ "$resolvectl_failed" ]; then
+-                systemctl try-restart systemd-resolved
++        # An active resolver must reread the saved state if D-Bus is
++        # unavailable or the live update failed. Do not wait from ifupdown.
++        if [ "$resolvectl_failed" ] || [ ! "$dbus_ready" ]; then
++            systemctl --no-block try-restart systemd-resolved
+         fi
