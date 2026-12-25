@@ -1,3 +1,0 @@
-# Increase timeout for slow TLS DNS queries
-Insert /etc/resolvconf/resolv.conf.d/tail "timeout 10"
-
